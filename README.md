@@ -348,7 +348,4 @@ python -m unittest discover tests
 ### 👥 Project Team — NIE Mysuru (Dept. of ISE, 2026–27)
 | Student Name | USN | Guide |
 | :--- | :--- | :--- |
-| **Ved Pranav Das** | `4NI24IS231` | **Dr. Girish**, Professor, Dept. of ISE |
-| **Vishnu Kumar** | `4NI24IS233` | |
-| **Mohit S** | `4NI24IS108` | |
 | **Arun Kumar S B** | `4NI24IS023` | |
