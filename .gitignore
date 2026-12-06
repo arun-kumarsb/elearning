@@ -42,3 +42,8 @@ Thumbs.db
 # Streamlit
 .streamlit/
 
+# Local SQLite transient lock/journal files
+*.db-journal
+*.db-wal
+*.db-shm
+

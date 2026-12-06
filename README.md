@@ -1,518 +1,354 @@
-# Xen-Based Dynamic Resource Allocation for Scalable E-Learning Services
+<div align="center">
 
-🎓 **College Project MVP**  
-**Virtualization Platform:** XCP-ng (Xen Cloud Platform)  
-**Management Console:** XO Lite (`10.189.191.175`)  
-**Target Operating System:** Alpine Linux 3.24  
-**Runtime:** Python 3.14  
+# 🎓 XenLearn — Dynamic Resource Allocation for Scalable E-Learning
 
----
+**Autonomous Hypervisor-Level CPU Hotplugging & Dynamic RAM Ballooning on XCP-ng / Xen**
 
-## 1. Project Overview
+[![Platform](https://img.shields.io/badge/Hypervisor-XCP--ng%20%2F%20Xen-0284c7?style=for-the-badge&logo=xen&logoColor=white)](#-system-architecture)
+[![OS](https://img.shields.io/badge/Guest%20OS-Alpine%20Linux%203.24-0d597f?style=for-the-badge&logo=alpinelinux&logoColor=white)](#-infrastructure--vm-topology)
+[![Backend](https://img.shields.io/badge/Backend-Flask%20REST%20API-111827?style=for-the-badge&logo=flask&logoColor=white)](#-rest-api-reference)
+[![Frontend](https://img.shields.io/badge/Frontend-Streamlit%201s%20Live-ff4b4b?style=for-the-badge&logo=streamlit&logoColor=white)](#-live-proof-of-work--demo)
+[![Database](https://img.shields.io/badge/Database-MariaDB%2011.8.9-003545?style=for-the-badge&logo=mariadb&logoColor=white)](#-database-schema--dual-engine-persistence)
+[![Python](https://img.shields.io/badge/Python-3.14-3776ab?style=for-the-badge&logo=python&logoColor=white)](#-quick-start--deployment)
+[![Tests](https://img.shields.io/badge/Tests-103%20Passing-16a34a?style=for-the-badge&logo=pytest&logoColor=white)](#-automated-test-suite)
 
-This project implements a functional, decoupled, and scalable e-learning web application MVP engineered to demonstrate multi-VM virtualization on an **XCP-ng / Xen** hypervisor infrastructure.
+[Architecture](#-system-architecture) •
+[Elasticity Loop](#-closed-loop-elasticity-engine) •
+[Live Proof of Work](#-live-proof-of-work--demo) •
+[Directory Structure](#-project-directory-structure) •
+[Quick Start](#-quick-start--deployment) •
+[API Reference](#-rest-api-reference) •
+[Project Report](docs/PROJECT_REPORT.md)
 
-The platform separates the **Application Tier** (running Flask REST API + Streamlit Web Interface on Alpine Linux) from the **Database Tier** (running MariaDB 11.8.9 on an isolated Alpine Linux VM), communicating strictly over a private virtual network.
-
-### Key Capabilities:
-- **Role-Based Authentication:** Administrator and Student roles with cryptographic password hashing (PBKDF2-SHA256) and session management.
-- **Main Dashboard:** Real-time metrics fetched from MariaDB (registered students, active courses, total enrollments, recent activity).
-- **Student Management:** Full administrative lifecycle to view, search, inspect coursework, and register new students.
-- **Course Management:** Administrative CRUD (create, view, update, delete with safety confirmation).
-- **Course Enrollment:** Student catalog browsing, one-click enrollment, duplicate enrollment prevention (enforced at both application and database constraint levels).
-- **Real-Time Xen Monitoring:** Genuine telemetry collection from XCP-ng XAPI (physical host CPU/RAM, VM vCPUs, actual allocated RAM, CPU utilization %, memory ballooning %, network RX/TX).
-- **Elasticity Preparation (Phase 3):** Advisory threshold evaluation and anti-thrashing cooldown engine.
-
----
-
-## 2. Infrastructure & Virtual Machine Configuration
-
-| Entity | Role | Current IP Address | Port(s) | OS & Software Stack |
-| :--- | :--- | :--- | :--- | :--- |
-| **XCP-ng Host** | Hypervisor | `10.189.191.175` | 80 / 443 | XCP-ng (Xen 4.17+), XO Lite |
-| **VM 1: Alpine-DB** | Database Server | `10.189.191.248` | `3306` | Alpine Linux 3.24, MariaDB 11.8.9 |
-| **VM 2: Alpine-Linux** | Application Server | `10.189.191.51` | `5000` (API), `8501` (UI), `80` (Nginx) | Alpine Linux 3.24, Python 3.14, Nginx 1.30.6 |
-
-*Note: All IP addresses and VM names are read dynamically from environment variables (`.env`). No addresses are hardcoded.*
-
-### Multi-Tier Decoupled Architecture
-
-```
-   ┌──────────────────────────────────────────────────────────────┐
-   │                  Student / Administrator                     │
-   │               (Browser on external laptop)                   │
-   └──────────────────────────────┬───────────────────────────────┘
-                                  │ HTTP (Port 8501 or 80)
-                                  ▼
-┌────────────────────────────────────────────────────────────────────────┐
-│ VM 2: Alpine-Linux (10.189.191.51)                                     │
-│                                                                        │
-│   ┌────────────────────────────────────────────────────────────────┐   │
-│   │ Streamlit Frontend (Port 8501)                                 │   │
-│   │ (Modern Blue/White UI: Dashboard, Courses, Enrollments, Admin)  │   │
-│   └─────────────────────────────┬──────────────────────────────────┘   │
-│                                 │ REST API (JSON / HTTP Port 5000)     │
-│                                 ▼                                      │
-│   ┌────────────────────────────────────────────────────────────────┐   │
-│   │ Flask REST API Backend (Port 5000)                             │   │
-│   │ (Authentication, Validation, Business Services, Xen Telemetry) │   │
-│   └─────────────────────────────┬──────────────────────────────────┘   │
-└─────────────────────────────────┼──────────────────────────────────────┘
-                                  │ TCP Port 3306 (PyMySQL)
-                                  │ Private Network: 10.189.191.51 -> 10.189.191.248
-                                  ▼
-┌────────────────────────────────────────────────────────────────────────┐
-│ VM 1: Alpine-DB (10.189.191.248)                                       │
-│                                                                        │
-│   ┌────────────────────────────────────────────────────────────────┐   │
-│   │ MariaDB 11.8.9 (Database: elearning)                           │   │
-│   │ Tables: students, courses, users, enrollments, metrics_history │   │
-│   │ (Preserved existing records: Student One & Sample Course)      │   │
-│   └────────────────────────────────────────────────────────────────┘   │
-└────────────────────────────────────────────────────────────────────────┘
-```
+</div>
 
 ---
 
-## 3. Project Directory Structure
+## 🌟 Overview
 
-```
-XenLearn/
-├── backend/
-│   ├── app.py                      # Flask Application Factory & Blueprints
-│   ├── config.py                   # Environment configuration & DB parameters
-│   ├── database.py                 # PyMySQL connection factory & idempotent migrations
-│   ├── requirements.txt            # Backend dependencies (Python 3.14 compatible)
-│   ├── routes/
-│   │   ├── auth.py                 # POST /api/login, POST /api/logout, GET /api/auth/me
-│   │   ├── dashboard.py            # GET /api/dashboard
-│   │   ├── students.py             # GET, POST, DELETE /api/students
-│   │   ├── courses.py              # GET, POST, PUT, DELETE /api/courses
-│   │   ├── enrollments.py          # GET, POST, DELETE /api/enrollments
-│   │   ├── health.py               # GET /api/health (Database connectivity check)
-│   │   └── xen_routes.py           # Xen status, metrics, host, vms, and history routes
-│   └── services/
-│       ├── auth_service.py         # Password hashing & HMAC session tokens
-│       ├── course_service.py       # Course CRUD logic
-│       ├── dashboard_service.py    # MariaDB statistical aggregation
-│       ├── enrollment_service.py   # Enrollment logic & duplicate prevention
-│       ├── student_service.py      # Student profile & user account linkage
-│       ├── student_load_service.py # Real Student Load Simulator (1-200 concurrent HTTP/DB threads)
-│       ├── workload_service.py     # Live CPU, RAM, & MariaDB transactional workload simulator
-│       └── xen_service.py          # Xen monitoring engine service interface
-├── frontend/
-│   ├── app.py                      # Streamlit entrypoint & authentication routing
-│   ├── api.py                      # REST API client connecting to Flask
-│   ├── requirements.txt            # Frontend dependencies (Streamlit, requests, pandas)
-│   ├── assets/
-│   │   └── style.css               # Clean academic blue & white CSS design
-│   ├── components/
-│   │   ├── cards.py                # Reusable metric KPI cards & dynamic system banner
-│   │   └── sidebar.py              # Role-aware navigation & infrastructure summary
-│   └── pages/
-│       ├── dashboard.py            # Real MariaDB metrics, charts, & recent activity
-│       ├── students.py             # Student management (Admin)
-│       ├── courses.py              # Course catalog (Student) & Course CRUD (Admin)
-│       ├── enrollments.py          # My Enrollments (Student) & Registry (Admin)
-│       ├── admin.py                # Administrator diagnostic hub
-│       ├── intelligent_orchestration.py # Unified Intelligent Resource Orchestration & Load Simulator
-│       └── xen_architecture.py     # Educational visualization of Xen infrastructure
-├── database/
-│   ├── schema.sql                  # Complete canonical database schema
-│   ├── migrations.sql              # Non-destructive, idempotent migration script
-│   └── apply_migrations.py         # Automated database inspection & migration runner
-├── xen_monitor/
-│   ├── resource_monitor.py         # Background monitoring daemon & persistence scheduler
-│   ├── xen_api_client.py           # Authenticated XCP-ng XAPI XML-RPC client
-│   ├── vm_metrics.py               # Metric normalization & hardware mapping
-│   ├── network_monitor.py          # Network RX/TX rate delta calculator
-│   ├── allocation_engine.py        # Elasticity recommendation engine with cooldown
-│   ├── monitor_config.py           # Threshold & credential environment parser
-│   └── README.md                   # Phase 2 & 3 architectural specification
-├── nginx/
-│   └── elearning.conf              # Nginx reverse proxy config for Alpine Linux
-├── tests/
-│   ├── test_api.py                 # Automated unit tests for Phase 1 REST endpoints
-│   ├── test_xen_monitoring.py      # Automated unit tests for Phase 2 Xen monitoring (14 tests)
-│   ├── test_dynamic_allocation.py  # Automated unit tests for Phase 3 Dynamic Allocation (28 tests)
-│   └── test_student_load_orchestration.py # Verification of genuine telemetry, simulator & orchestration (20 tests)
-├── .env.example                    # Comprehensive environment variable reference
-├── setup_alpine.sh                 # One-click Alpine Linux dependency installer
-├── start_backend.sh                # Script to start Flask on 0.0.0.0:5000
-├── start_frontend.sh               # Script to start Streamlit on 0.0.0.0:8501
-└── README.md                       # Comprehensive project documentation
-```
+**XenLearn** eliminates the slow boot delays of horizontal cloud auto-scaling by performing **sub-second vertical elasticity directly inside running virtual machines** on **XCP-ng / Xen**. Built around a decoupled dual-VM e-learning architecture (**Application VM** + **Database VM**), the platform continuously monitors hypervisor CPU-time counters and guest OS metrics, evaluates asymmetric hysteresis policies, and executes verified **live vCPU hotplugging** and **dynamic memory ballooning** via **XenAPI (XAPI)**—all without dropping active student sessions.
+
+### ✨ Core Capabilities
+- **Decoupled Multi-VM E-Learning Platform:** Role-based portals for Administrators and Students (PBKDF2-SHA256 + signed HMAC session tokens), full student/course CRUD, and constraint-enforced enrollments.
+- **Dual-Layer High-Fidelity Telemetry:** Combines hypervisor-level XenAPI metrics (`VCPUs_CPU_usage`, `VM_metrics`, VIF RX/TX) with in-guest OS instrumentation (`/proc/stat`, `/proc/meminfo`, `/sys/devices/system/cpu/online`, and MariaDB InnoDB Buffer Pool status).
+- **Closed-Loop Allocation Engine:** Independent CPU & RAM scaling policies with consecutive breach filtering (3 up / 6 down), 60-second anti-thrashing cooldowns, host capacity validation, and **Autonomous (`AUTO`)** vs **Advisory (`MANUAL`)** execution modes.
+- **Authenticated Student Load Simulator:** Multi-threaded load generator (`1` to `200` concurrent students across `@elearning.test`) with pre-flight auth verification, live RPS/QPS tracking, structured error breakdown, and >50% error circuit breaker.
+- **Safety Interlocks & Controlled Maintenance:** Master Emergency Stop, MariaDB Buffer Pool Safety Envelope (prevents OOM ballooning), and non-destructive Controlled Baseline Maintenance when hot-unplug requires a cold reset.
 
 ---
 
-## 4. Database Schema & Migration Details
+## 🏗️ System Architecture
 
-### Existing Records Preserved:
-- **Database:** `elearning` on `10.189.191.248:3306`
-- **User:** `elearning` / `elearning123`
-- **Sample Student:** `Student One` (`student@example.com`)
-- **Sample Course:** `Introduction to E-Learning`
+```mermaid
+flowchart TB
+    Users["👩‍🎓 Students & 🛡️ Administrators<br/>(Browser / Streamlit UI)"]
 
-### Non-Destructive Migration (`database/migrations.sql`):
-1. **`students`:** Ensures `id`, `name`, `email`, and `created_at` exist.
-2. **`courses`:** Adds `course_code` (`CS-101`) and `created_at` if missing.
-3. **`users`:** Role-based access table (`id`, `email`, `password_hash`, `role`, `student_id`).
-4. **`enrollments`:** Junction table with `UNIQUE (student_id, course_id)` to prevent duplicate enrollments.
-5. **`vm_metrics_history`:** Time-series telemetry storage for host & VM metrics (`timestamp`, `vm_name`, `vm_uuid`, `entity_type`, `cpu_percent`, `ram_percent`, `allocated_ram_mb`, `used_ram_mb`, `vcpu_count`, `network_rx_bytes`, `network_tx_bytes`).
-6. **`allocation_decisions_history`:** Audit trail for Phase 3 elasticity recommendations (`vm_name`, `cpu_action`, `ram_action`, `current_vcpus`, `recommended_vcpus`, `current_ram_mb`, `recommended_ram_mb`, `rationale`, `cooldown_active`).
-7. **`workload_simulation_sessions`:** Audit and session tracking for live synthetic CPU, RAM, and MariaDB workload generators (`session_id`, `vm_name`, `workload_type`, `intensity`, `duration_seconds`, `status`, `started_at`, `stopped_at`, `error_message`).
-8. **`workload_simulation_test`:** Dedicated isolated transient table used solely for synthetic MariaDB transaction simulation, ensuring core student, course, and enrollment data remain completely isolated and unaffected.
-9. **`student_load_test_sessions`:** Audit and live metric tracking for student-driven load simulation sessions (`session_id`, `target_service`, `concurrent_students`, `ramp_up_seconds`, `duration_seconds`, `intensity_profile`, `status`, `total_requests`, `successful_requests`, `failed_requests`, `avg_rps`, `avg_latency_ms`, `peak_latency_ms`, `avg_qps`, `started_at`, `stopped_at`, `error_message`).
-10. **Pre-Seeded Simulated Student Pool:** Dedicated pool of 200 synthetic student accounts (`sim_student_1@elearning.test` to `sim_student_200@elearning.test`) created with standard credentials (`SimStudent@123`), guaranteeing production and evaluation student records are never corrupted.
+    subgraph XCP["⚙️ XCP-ng Bare-Metal Hypervisor (Management: XO Lite)"]
+        XAPI["XenAPI (XAPI XML-RPC)<br/>Live Hotplug & Ballooning"]
 
----
+        subgraph AppVM["🌐 Application VM: Alpine-Linux (Python 3.14)"]
+            Nginx["Nginx Reverse Proxy :80"]
+            UI["Streamlit Dashboard :8501<br/>(@st.fragment 1s Live Polling)"]
+            API["Flask REST API :5000<br/>(Auth, CRUD, Load Sim, Xen Routes)"]
+            Monitor["XenResourceMonitor & AllocationEngine<br/>(Telemetry + Hysteresis + Cooldown + Actuator)"]
+        end
 
-## 5. Alpine Linux Installation & Deployment Guide
+        subgraph DBVM["🗄️ Database VM: Alpine-DB (MariaDB 11.8.9)"]
+            MariaDB[("MariaDB :3306<br/>elearning DB & Audit History")]
+        end
+    end
 
-Follow these steps on **VM 2: Alpine-Linux** (`10.189.191.51`).
-
-### Step 1: Update System & Install Dependencies
-Run in the Alpine Linux terminal:
-```bash
-apk update
-apk add python3 py3-pip py3-virtualenv gcc musl-dev python3-dev libffi-dev mariadb-client curl nginx
-```
-*(Alternatively, execute `./setup_alpine.sh` which automates all steps).*
-
-### Step 2: Create Python Virtual Environment
-```bash
-cd /opt/elearning   # Or your project directory
-python3 -m venv venv
-source venv/bin/activate
-pip install --upgrade pip
+    Users -->|HTTP / WebSocket| Nginx
+    Nginx --> UI
+    UI -->|REST JSON| API
+    API --> Monitor
+    API -->|PyMySQL / Private Bridged Network| MariaDB
+    Monitor <-->|XML-RPC| XAPI
+    XAPI -.->|VM.set_VCPUs_number_live| AppVM
+    XAPI -.->|VM.set_memory_dynamic_range| DBVM
 ```
 
-### Step 3: Install Required Python Packages
-```bash
-pip install -r backend/requirements.txt
-pip install -r frontend/requirements.txt
-```
+### 🔌 Infrastructure & VM Topology
 
-### Step 4: Run Database Migration
-Verify network connectivity to the database VM and apply the migration:
-```bash
-# Verify TCP connectivity from VM 2 to VM 1
-nc -zv 10.189.191.248 3306
-
-# Run the automated migration script
-python3 database/apply_migrations.py
-```
-*Expected output: `[SUCCESS] 9 migration statements processed successfully!`*
-
----
-
-## 6. Starting the Services
-
-### Running the Backend (Flask REST API)
-In terminal 1 (or background via tmux / nohup):
-```bash
-./start_backend.sh
-```
-*Flask binds to `0.0.0.0:5000`.*
-
-### Running the Frontend (Streamlit)
-In terminal 2 (or background via tmux / nohup):
-```bash
-./start_frontend.sh
-```
-*Streamlit binds to `0.0.0.0:8501` and is accessible across the entire network.*
-
----
-
-## 7. Accessing from Another Laptop on the Network
-
-To access the platform from another laptop connected to the same network:
-
-1. Open your web browser (Chrome, Firefox, Edge, Safari).
-2. Enter the URL:
-   ```
-   http://10.189.191.51:8501
-   ```
-3. You will see the **Xen E-Learning Platform** login portal.
-
----
-
-## 8. Default Login Credentials
-
-| Role | Email Address | Password | Profile / Linkage |
+| Entity | Role | Ports | OS & Software Stack |
 | :--- | :--- | :--- | :--- |
-| **🛡️ Administrator** | `admin@elearning.local` | `Admin@123` | Full access to students, courses, enrollments, and diagnostics |
-| **🎓 Student** | `student@example.com` | `Student@123` | Linked to existing record: `Student One` (ID: 1) |
+| **XCP-ng Host** | Bare-Metal Hypervisor | `80` / `443` | XCP-ng (Xen 4.17+), XO Lite, XAPI XML-RPC |
+| **VM 1: `Alpine-DB`** | Database Tier | `3306` | Alpine Linux 3.24, MariaDB 11.8.9 LTS |
+| **VM 2: `Alpine-Linux`** | Application Tier | `5000` (API), `8501` (UI), `80` (Nginx) | Alpine Linux 3.24, Python 3.14, Flask, Streamlit, Nginx |
 
-*(Quick test demo buttons are also provided on the login page for rapid 1-click evaluation).*
+*(All host IPs and VM names are configured dynamically via `.env`; see [`.env.example`](.env.example).)*
 
 ---
 
-## 9. REST API Endpoint Reference & Testing
+## 🔁 Closed-Loop Elasticity Engine
 
-All endpoints can be verified using `curl` from any computer:
-
-### 1. Health Check
-```bash
-curl -s http://10.189.191.51:5000/api/health
+```mermaid
+flowchart LR
+    Load["🎓 Student Load<br/>(1–200 Workers)"] --> Poll["📡 Dual-Layer Poll<br/>(XenAPI + Guest /proc)"]
+    Poll --> Breach{"⏱️ Threshold Breach?<br/>CPU > 80% (3x) | RAM > 85% (3x)<br/>CPU < 25% (6x) | RAM < 30% (6x)"}
+    Breach -->|No| Hold["⏸️ HOLD<br/>Maintain Allocation"]
+    Breach -->|Yes| Safety{"🛡️ Safety Checks<br/>Cooldown Clear + Host Capacity<br/>+ DB Buffer Envelope"}
+    Safety -->|Blocked| Hold
+    Safety -->|Approved| Mode{"⚙️ Controller Mode"}
+    Mode -->|Advisory| Rec["💡 UI 1-Click Recommendation"]
+    Mode -->|Autonomous| Actuate["⚡ XenAPI Actuation<br/>set_VCPUs_number_live /<br/>set_memory_dynamic_range"]
+    Rec --> Actuate
+    Actuate --> Verify["✅ Dual Readback Verification<br/>(VM_metrics + Guest sysfs)"]
+    Verify --> Audit[("📜 Persist Audit Log &<br/>Engage 60s Cooldown")]
 ```
 
-### 2. User Authentication
-```bash
-curl -s -X POST http://10.189.191.51:5000/api/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"admin@elearning.local", "password":"Admin@123"}'
-```
+### 📏 Elasticity & Safety Policies
 
-### 3. Dashboard Real Metrics
-```bash
-curl -s http://10.189.191.51:5000/api/dashboard
-```
+| Resource | Scale-Up Trigger | Scale-Down Trigger | Bounds (`Alpine-Linux` / `Alpine-DB`) | Cooldown & Guards |
+| :--- | :--- | :--- | :--- | :--- |
+| **vCPU** | `> 80%` for **3** samples (`+1 vCPU`) | `< 25%` for **6** samples (`-1 vCPU`) | `1` to `4` vCPUs (Baseline: `1`) | `60s` per-VM cooldown • Host CPU check • `MAINTENANCE_REQUIRED` if hot-unplug unsupported |
+| **RAM** | `> 85%` for **3** samples (`+512 MB`) | `< 30%` for **6** samples (`-512 MB`) | `1024 MB` to `4096 MB` | `60s` per-VM cooldown • `256 MB` host free RAM headroom • Withholds scale-down if guest RAM is `N/A` • MariaDB `≤ 75%` buffer pool envelope |
 
-### 4. Course Management
-```bash
-curl -s http://10.189.191.51:5000/api/courses
-```
+---
 
-### 5. Student Management
-```bash
-curl -s http://10.189.191.51:5000/api/students
-```
+## 🎬 Live Proof of Work & Demo
 
-### 6. Course Enrollment
-```bash
-curl -s http://10.189.191.51:5000/api/enrollments
-```
+Full end-to-end recordings and 16 verified captures from a live XCP-ng deployment are archived under [`docs/`](docs/):
 
-### 7. Xen Virtualization Telemetry
-```bash
-curl -s http://10.189.191.51:5000/api/xen/status
-```
+### 🎥 Recorded Video Walkthroughs
+| Recording | Description | File |
+| :--- | :--- | :--- |
+| **Continuous Feature Walkthrough** | Uninterrupted end-to-end demo: Login, Admin CRUD, Xen Architecture, Preflight Auth, 25-Student Load Spike (`100%` CPU & Advisory `SCALE_UP`), and Student RBAC | [▶️ `docs/media/demo_walkthrough.mp4`](docs/media/demo_walkthrough.mp4) |
+| **Full Verification Session** | Extended recording including live telemetry charts, allocation event history, and all 16 UI view captures | [▶️ `docs/media/full_verification_session.mp4`](docs/media/full_verification_session.mp4) |
 
-### 8. Real-Time Consolidated Xen Metrics
-```bash
-curl -s http://10.189.191.51:5000/api/xen/metrics
-```
+### 📊 Verified Live Load Test Snapshot (25 Concurrent Students)
+- **Authentication Preflight:** Passed (`Login HTTP 200`, Bearer token validated via `/api/auth/me` & `/api/courses`)
+- **Traffic Metrics (`RUNNING`):** `25/25` Authenticated Active Workers • `0` Failed Logins • `34.0–40.5 req/s` • `64.5–84.0 QPS` MariaDB throughput • `100.0%` Success Rate (`0` errors)
+- **`Alpine-Linux` Telemetry:** `99.2%–100.0%` CPU on `1 / 4 vCPUs` (`guest_proc_stat`) → Engine generated `SCALE_UP` (`1 → 2 vCPUs`) while keeping RAM decoupled (`HOLD` / independent reclaim)
+- **`Alpine-DB` Telemetry:** `0.0%` nominal CPU across `4 vCPUs` (queries serviced in-memory from InnoDB Buffer Pool) • Guest RAM reported via `mariadb_buffer_pool_status`
 
-### 9. Hypervisor Host Hardware Metrics
-```bash
-curl -s http://10.189.191.51:5000/api/xen/host
-```
+<details>
+<summary><strong>🖼️ Interactive Screenshot Gallery — Click to Expand All 16 Verified Captures</strong></summary>
 
-### 10. Discovered Virtual Machines
-```bash
-curl -s http://10.189.191.51:5000/api/xen/vms
-```
+#### 1. Authentication, Admin Portal & Infrastructure Views
+| Login & Quick Credentials | Admin Dashboard (Live MariaDB KPIs) | Student Management (203 Accounts) | Course Management (CRUD) |
+| :---: | :---: | :---: | :---: |
+| ![Login Page](docs/screenshots/01_login_page.png) | ![Admin Dashboard](docs/screenshots/02_admin_dashboard.png) | ![Student Management](docs/screenshots/03_student_management.png) | ![Course Management](docs/screenshots/04_course_management.png) |
 
-### 11. Single VM Runtime Telemetry (App VM or DB VM)
-```bash
-curl -s http://10.189.191.51:5000/api/xen/vms/Alpine-Linux/metrics
-```
+| Enrollment Overview | Administrator Hub (DB Health) | Xen Virtualization Architecture | Interlocks & Preflight Verification |
+| :---: | :---: | :---: | :---: |
+| ![Enrollment Overview](docs/screenshots/05_enrollment_overview.png) | ![Administrator Hub](docs/screenshots/06_administrator_hub_db_health.png) | ![Xen Architecture](docs/screenshots/07_xen_virtualization_architecture.png) | ![Orchestration Preflight](docs/screenshots/08_orchestration_interlocks_preflight.png) |
 
-### 12. Monitoring Daemon Health & Status
-```bash
-curl -s http://10.189.191.51:5000/api/xen/monitor/status
-```
+#### 2. Intelligent Resource Orchestration, Live Load & Student RBAC
+| 25-Student Load Running | Live Traffic Telemetry (RPS / QPS) | Side-by-Side VM Monitors | Elasticity Matrix & Overrides |
+| :---: | :---: | :---: | :---: |
+| ![Simulator Running](docs/screenshots/09_orchestration_simulator_running.png) | ![Live Traffic Telemetry](docs/screenshots/10_live_student_traffic_telemetry.png) | ![Side-by-Side Monitors](docs/screenshots/11_side_by_side_vm_monitors.png) | ![Elasticity Matrix](docs/screenshots/12_elasticity_matrix_and_overrides.png) |
 
-### 14. Dynamic Resource Allocation Status
-```bash
-curl -s http://10.189.191.51:5000/api/xen/allocation/status
-```
+| Real-Time Charts & Audit History | Student Dashboard (RBAC) | Student Course Catalog | Student Enrolled Courses |
+| :---: | :---: | :---: | :---: |
+| ![Trend Charts](docs/screenshots/13_trend_charts_and_event_history.png) | ![Student Dashboard](docs/screenshots/14_student_dashboard.png) | ![Available Courses](docs/screenshots/15_student_available_courses.png) | ![Enrolled Courses](docs/screenshots/16_student_enrolled_courses.png) |
 
-### 15. Real-Time Allocation Recommendations
-```bash
-curl -s http://10.189.191.51:5000/api/xen/allocation/recommendations
-```
+</details>
 
-### 16. Allocation Audit Trail History
-```bash
-curl -s "http://10.189.191.51:5000/api/xen/allocation/history?limit=50"
-```
+---
 
-### 17. Enable Autonomous Dynamic Scaling (Admin Auth Required)
-```bash
-curl -s -X POST http://10.189.191.51:5000/api/xen/allocation/enable \
-  -H "Authorization: Bearer <ADMIN_TOKEN>"
-```
+## 📁 Project Directory Structure
 
-### 18. Emergency Stop (Safety Interlock)
-```bash
-curl -s -X POST http://10.189.191.51:5000/api/xen/allocation/emergency-stop \
-  -H "Authorization: Bearer <ADMIN_TOKEN>" \
-  -H "Content-Type: application/json" \
-  -d '{"action":"engage"}'
-```
-
-### 19. Manual Live vCPU Allocation
-```bash
-curl -s -X POST http://10.189.191.51:5000/api/xen/allocation/cpu \
-  -H "Authorization: Bearer <ADMIN_TOKEN>" \
-  -H "Content-Type: application/json" \
-  -d '{"vm_name":"Alpine-Linux", "vcpus": 3, "reason":"Capacity scaling"}'
-```
-
-### 20. Manual Dynamic RAM Ballooning
-```bash
-curl -s -X POST http://10.189.191.51:5000/api/xen/allocation/ram \
-  -H "Authorization: Bearer <ADMIN_TOKEN>" \
-  -H "Content-Type: application/json" \
-  -d '{"vm_name":"Alpine-Linux", "ram_mb": 2560.0, "reason":"Memory expansion"}'
-```
-
-### 21. Live Workload Simulator: Start CPU Stress
-```bash
-curl -s -X POST http://10.189.191.51:5000/api/xen/workload/cpu \
-  -H "Authorization: Bearer <ADMIN_TOKEN>" \
-  -H "Content-Type: application/json" \
-  -d '{"vm_name":"Alpine-Linux", "intensity": 75.0, "workers": 2, "duration_seconds": 60}'
-```
-
-### 22. Live Workload Simulator: Start RAM Allocation
-```bash
-curl -s -X POST http://10.189.191.51:5000/api/xen/workload/ram \
-  -H "Authorization: Bearer <ADMIN_TOKEN>" \
-  -H "Content-Type: application/json" \
-  -d '{"vm_name":"Alpine-Linux", "ram_mb": 256.0, "duration_seconds": 60}'
-```
-
-### 23. Live Workload Simulator: Start MariaDB Synthetic Load
-```bash
-curl -s -X POST http://10.189.191.51:5000/api/xen/workload/db \
-  -H "Authorization: Bearer <ADMIN_TOKEN>" \
-  -H "Content-Type: application/json" \
-  -d '{"vm_name":"Alpine-DB", "qps": 20.0, "duration_seconds": 60}'
-```
-
-### 24. Live Workload Simulator: Status & Active Sessions
-```bash
-curl -s http://10.189.191.51:5000/api/xen/workload/status
-```
-
-### 25. Emergency Stop (All Workloads + Scaling Halted Immediately)
-```bash
-curl -s -X POST http://10.189.191.51:5000/api/xen/workload/emergency-stop \
-  -H "Authorization: Bearer <ADMIN_TOKEN>"
-```
-
-### 26. Safe Baseline Transition (1 vCPU, 1024 MB RAM)
-```bash
-curl -s -X POST http://10.189.191.51:5000/api/xen/allocation/transition-baseline \
-  -H "Authorization: Bearer <ADMIN_TOKEN>" \
-  -H "Content-Type: application/json" \
-  -d '{"vm_name":"Alpine-Linux"}'
-```
-
-### 27. Student Load Simulator: Status & Live Statistics
-```bash
-curl -s http://10.189.191.51:5000/api/xen/student-load/status
-```
-
-### 28. Student Load Simulator: Start Multi-Student Test (1 to 200 Students)
-```bash
-curl -s -X POST http://10.189.191.51:5000/api/xen/student-load/start \
-  -H "Authorization: Bearer <ADMIN_TOKEN>" \
-  -H "Content-Type: application/json" \
-  -d '{"target_service":"both", "concurrent_students":50, "intensity_profile":"medium", "duration_seconds":120, "ramp_up_seconds":10}'
-```
-
-### 29. Student Load Simulator: Stop Running Test
-```bash
-curl -s -X POST http://10.189.191.51:5000/api/xen/student-load/stop \
-  -H "Authorization: Bearer <ADMIN_TOKEN>" \
-  -H "Content-Type: application/json" \
-  -d '{"session_id":"load-test-abc123"}'
-```
-
-### 30. Student Load Simulator: Master Emergency Stop
-```bash
-curl -s -X POST http://10.189.191.51:5000/api/xen/student-load/emergency-stop \
-  -H "Authorization: Bearer <ADMIN_TOKEN>"
-```
-
-### 31. Student Load Simulator: Execute Simulated Student DB Transaction
-```bash
-curl -s -X POST http://10.189.191.51:5000/api/xen/student-load/db-query \
-  -H "Authorization: Bearer <ADMIN_TOKEN>" \
-  -H "Content-Type: application/json" \
-  -d '{"student_email":"sim_student_1@elearning.test"}'
+```text
+XenLearn/
+├── README.md                            # Interactive project overview & guide (you are here)
+├── .env.example                         # Environment configuration template (XCP-ng, DB, thresholds)
+├── .gitignore                           # Git ignore rules (.env, venv, __pycache__, db journals)
+├── setup_alpine.sh                      # Alpine Linux 3.24 dependency installer
+├── start_backend.sh                     # Flask REST API launcher (0.0.0.0:5000)
+├── start_frontend.sh                    # Streamlit UI launcher (0.0.0.0:8501)
+├── run_local.ps1 / run_local.bat        # Windows local development launchers (SQLite auto-fallback)
+│
+├── backend/                             # Flask Application Tier
+│   ├── app.py                           # Flask app factory & Blueprint registration
+│   ├── config.py                        # Dynamic environment & policy configuration
+│   ├── database.py                      # Dual-engine PyMySQL + SQLite fallback + DB guest telemetry
+│   ├── requirements.txt
+│   ├── routes/                          # REST API Blueprints (auth, students, courses, enrollments, health, xen_routes)
+│   └── services/                        # Business logic, workload_service, student_load_service, xen_service
+│
+├── frontend/                            # Streamlit Presentation Tier
+│   ├── app.py                           # Entrypoint & unified session state routing
+│   ├── api.py                           # HTTP REST client with Bearer token auth
+│   ├── auth_utils.py                    # Role normalization & RBAC session guards
+│   ├── assets/style.css                 # Academic UI theme
+│   ├── components/                      # Reusable KPI cards & role-aware sidebar
+│   └── pages/                           # dashboard, students, courses, enrollments, admin, xen_architecture, intelligent_orchestration
+│
+├── xen_monitor/                         # Hypervisor Monitoring & Dynamic Allocation Package
+│   ├── xen_api_client.py                # XCP-ng XAPI XML-RPC client, live vCPU hotplug, RAM ballooning & readback
+│   ├── resource_monitor.py              # Background daemon, closed-loop actuation & audit persistence
+│   ├── allocation_engine.py             # Asymmetric hysteresis engine & per-resource cooldown manager
+│   ├── vm_metrics.py                    # Hypervisor & guest telemetry normalizer
+│   ├── network_monitor.py               # VIF RX/TX delta rate calculator
+│   ├── monitor_config.py                # Policy parser
+│   └── README.md                        # Deep-dive Xen monitoring & allocation specification
+│
+├── database/                            # Persistence Schemas & Migrations
+│   ├── schema.sql                       # Canonical MariaDB schema
+│   ├── migrations.sql                   # Idempotent non-destructive migration script
+│   ├── apply_migrations.py              # Automated migration runner
+│   └── elearning_local.db               # Local development SQLite store
+│
+├── nginx/
+│   └── elearning.conf                   # Nginx reverse proxy configuration for Alpine Linux
+│
+├── tests/                               # Automated Verification Suites
+│   ├── test_api.py                      # Phase 1 REST API tests
+│   ├── test_xen_monitoring.py           # Phase 2 XenAPI monitoring tests
+│   ├── test_dynamic_allocation.py       # Phase 3 allocation engine & hotplug tests
+│   └── test_student_load_orchestration.py # Student load simulator & end-to-end orchestration tests
+│
+└── docs/                                # Documentation, Academic Report & Proof-of-Work Media
+    ├── PROJECT_REPORT.md                # Complete VTU / NIE Minor Project (BIS586) Technical Report
+    ├── screenshots/                     # 16 verified UI & telemetry PNG captures
+    └── media/                           # MP4 walkthrough & verification recordings
 ```
 
 ---
 
-## 10. Xen-Based Dynamic Resource Allocation & Intelligent Orchestration
+## 🗄️ Database Schema & Dual-Engine Persistence
 
-The project title emphasizes: **"Xen-Based Dynamic Resource Allocation for Scalable E-Learning Services"**.
+- **Production Engine:** MariaDB 11.8.9 running on isolated `Alpine-DB` (`3306`), accessed over the private bridged subnet.
+- **Local Development / CI Engine:** Automatic zero-config SQLite fallback ([`backend/database.py`](backend/database.py)) registering `CONCAT`/`LPAD` compatibility functions when MariaDB is unreachable.
 
-Active Development Branch: `phase3-student-load-autoscaling`
+<details>
+<summary><strong>📋 View Core Tables & Migration Details</strong></summary>
 
-### Phase 1: Decoupled Multi-VM Architecture (Complete)
-- Responsive e-learning web application running across two Alpine Linux VMs (Application Server & MariaDB Database Server).
-- Private virtual bridged networking with verified zero packet loss.
+| Table | Purpose |
+| :--- | :--- |
+| `students` | Student profiles (`id`, `name`, `email`, `created_at`) |
+| `courses` | Academic course catalog (`id`, `course_code`, `title`, `description`) |
+| `users` | Auth accounts with PBKDF2-SHA256 hashes and normalized roles (`admin`, `student`) |
+| `enrollments` | Student–course mapping with `UNIQUE(student_id, course_id)` duplicate guard |
+| `vm_metrics_history` | Time-series hypervisor & guest telemetry snapshots |
+| `allocation_decisions_history` | Decision matrix evaluations (`SCALE_UP`, `SCALE_DOWN`, `HOLD`, rationale, cooldown) |
+| `resource_allocation_history` | Immutable audit trail of actuated CPU/RAM changes, Xen operations, and verification status |
+| `workload_simulation_sessions` & `workload_simulation_test` | Isolated synthetic stress-test audit & transient DB load table |
+| `student_load_test_sessions` | Authenticated multi-student load test metrics (`RPS`, `QPS`, latency, error counts) |
 
-### Phase 2: Real-Time Xen/XCP-ng Resource Monitoring (Complete)
-- Authenticated XenAPI XML-RPC client discovering VMs dynamically (`Alpine-Linux` and `Alpine-DB`).
-- Normalized physical host hardware metrics (cores, CPU %, total/available RAM) and guest telemetry.
-- Telemetry persistence into `vm_metrics_history` and `allocation_decisions_history`.
-
-### Phase 3: Real Student-Driven Dynamic Allocation & Unified Orchestration (Complete)
-Implemented in `backend/services/student_load_service.py`, `xen_monitor/xen_api_client.py`, `xen_monitor/allocation_engine.py`, `xen_monitor/resource_monitor.py`, `xen_monitor/vm_metrics.py`, and `frontend/pages/intelligent_orchestration.py`:
-
-#### Unified Primary Section: `🚀 Intelligent Resource Orchestration`
-Replaced the previous two disparate sections (`📈 Xen Resource Monitoring` and `⚡ Dynamic Resource Allocation`) with a single high-performance orchestration control deck comprising 9 coordinated components:
-
-1. **System Status & Quick Action Banner:**
-   - Displays real-time Xen hypervisor connection status, discovered VM state, active scaling mode (`Auto` vs `Manual`), and a prominent one-click Emergency Stop toggle.
-2. **Student Load Simulator:**
-   - Generates authentic, multi-threaded HTTP and database transactions representing 1, 5, 10, 25, 50, 100, 150, or 200 concurrent simulated students.
-   - Three intensity profiles:
-     - `Light`: Browsing courses, viewing profile (1–2 req/s per student).
-     - `Medium`: Enrolling in courses, viewing dashboard, fetching active enrollments (3–5 req/s per student).
-     - `Heavy`: High-frequency course enrollment, unenrollment, search, and transactional queries (8–12 req/s per student).
-   - Gradual ramp-up (5s to 30s) avoiding sudden artificial spikes.
-   - Dedicated pool of 200 synthetic accounts (`sim_student_1@elearning.test` to `sim_student_200@elearning.test`), preserving production data.
-   - Live real-time KPIs: Active Students, Joining/Leaving status, Requests/sec (RPS), Database QPS, Latency (average & p95 ms), and Success Rate %.
-3. **Side-by-Side VM Baseline vs. Live Telemetry Monitors:**
-   - Displays real-time status for `Alpine-Linux` (UUID: `01cdb87c-408f-72bc-449c-0364a8e69647`) and `Alpine-DB` (UUID: `0a6dec09-0466-0079-4b66-80704b59587d`).
-   - Dynamic UUID discovery by VM name with verification fallback.
-   - Genuine CPU utilization calculated from consecutive Xen `VCPUs_CPU_usage` deltas divided by elapsed wall-clock time and vCPU count (with guest `/proc/stat` validation).
-   - Strict separation of Xen-assigned memory (`memory_actual`) from guest OS memory (`/proc/meminfo` or `VM_guest_metrics`), completely eliminating the fake 100% RAM display.
-   - Explicit `N/A` reporting when guest memory metrics are unavailable, triggering a safe `HOLD` to prevent hazardous premature downscaling.
-4. **Real-Time Telemetry & Scaling Actuation Charts:**
-   - Synchronized historical time-series plots:
-     - Real-Time CPU Utilization % (App VM vs DB VM with 80% Scale-Up and 25% Scale-Down threshold lines).
-     - Guest RAM Utilization % (App VM vs DB VM with 85% Scale-Up and 30% Scale-Down threshold lines).
-     - Dynamic vCPU Count (Live stepping 1 -> 2 -> 3 -> 4 vCPUs).
-     - Dynamic RAM Allocation vs Guest Used (MB) showing actual ballooning actions.
-5. **Dynamic Autoscaling Decision Feed:**
-   - Real-time display of evaluated scaling recommendations for both VMs.
-   - Visual progress indicators for asymmetric hysteresis consecutive sample counters (Scale-up: 3 samples, Scale-down: 6 samples).
-   - Explicit display of rationale, cooldown timers, and safety hold reasons.
-6. **Autonomous Scaling Controls & Policy Rules:**
-   - Mode switcher: `Autonomous Auto-Scaling` vs `Manual Administrator Override`.
-   - Asymmetric Hysteresis Engine:
-     - CPU Scale-Up: 3 consecutive readings >80% (+1 vCPU up to 4).
-     - CPU Scale-Down: 6 consecutive readings <25% (-1 vCPU down to 1).
-     - RAM Scale-Up: 3 consecutive readings >85% (+512 MB up to 4096 MB).
-     - RAM Scale-Down: 6 consecutive readings <30% (-512 MB down to 1024 MB with 256 MB safety headroom).
-     - Cooldown: 60s per-VM per-resource `(VM, 'cpu')` and `(VM, 'ram')`.
-7. **Manual Resource Allocation Sliders:**
-   - Live administrator controls to scale vCPUs (1 to 4) and RAM (1024 to 4096 MB in 256/512 MB increments).
-   - Two-step confirmation with readback verification from XenAPI before reporting success.
-8. **Safety Invariants & Diagnostic Health Panel:**
-   - Master Emergency Stop halts both autoscaling and all active load simulator sessions within one polling tick.
-   - Automated Safety Cutoff: Auto-terminates load tests if API/DB error rates exceed 50%.
-   - Host capacity check: Requires at least 256 MB host free RAM headroom before any scale-up.
-   - Non-destructive invariant: Zero VM reboots, shutdowns, or migrations.
-9. **Historical Allocation & Student Load Audit Logs:**
-   - Comprehensive audit trail of all manual and autonomous scaling actions, previous vs new values, success/failure status, and XenAPI error messages.
-   - Complete history of student load simulation sessions with duration, total requests, error counts, and peak latency.
+</details>
 
 ---
 
-## 11. Running Automated Tests
+## 🚀 Quick Start & Deployment
 
-Run the complete automated test suite covering Phase 1 REST APIs, Phase 2 Xen monitoring engine, Phase 3 Dynamic Allocation, and Phase 3 Student Load Orchestration:
-```bash
-python3 -m unittest discover tests
+### Option A: Local Development (Windows / macOS / Linux)
+```powershell
+# 1. Clone and configure
+git clone https://github.com/arun-kumarsb/elearning.git
+cd elearning
+Copy-Item .env.example .env
+
+# 2. Install dependencies & run (SQLite fallback activates automatically if MariaDB is offline)
+pip install -r backend/requirements.txt -r frontend/requirements.txt
+.\run_local.ps1
 ```
-*Result: 89/89 tests passing with 100% success rate across all test suites.*
+- **Frontend UI:** `http://localhost:8501`
+- **Flask API:** `http://127.0.0.1:5000/api/health`
+
+### Option B: Production XCP-ng / Alpine Linux Deployment
+<details>
+<summary><strong>🐧 Click for Alpine Linux VM Setup Commands</strong></summary>
+
+1. Configure `.env` on **VM 2 (`Alpine-Linux`)** with your XCP-ng host credentials, `DB_HOST`, `APP_VM_IP`, and `DB_VM_IP`.
+2. Run the automated Alpine setup and database migration:
+   ```sh
+   chmod +x setup_alpine.sh start_backend.sh start_frontend.sh
+   ./setup_alpine.sh
+   python3 database/apply_migrations.py
+   ```
+3. Launch the backend and frontend services:
+   ```sh
+   ./start_backend.sh    # Binds Flask REST API on 0.0.0.0:5000
+   ./start_frontend.sh   # Binds Streamlit UI on 0.0.0.0:8501
+   ```
+
+</details>
+
+### 🔑 Default Demo Credentials
+
+| Role | Email | Password | Notes |
+| :--- | :--- | :--- | :--- |
+| 🛡️ **Administrator** | `admin@elearning.local` | `Admin@123` | Full orchestration, scaling overrides, student/course management |
+| 🎓 **Student** | `student@example.com` | `Student@123` | Linked to `Student One` (ID `1`); role-scoped portal |
+| 🧪 **Load Simulator Pool** | `sim_student_1..200@elearning.test` | `SimStudent@123` | Auto-seeded synthetic student accounts isolated from real users |
+
+*(One-click demo sign-in buttons are also available directly on the login screen.)*
+
+---
+
+## 📡 REST API Reference
+
+<details>
+<summary><strong>🔌 Click to Expand All Core, Xen Telemetry, Allocation & Load Simulator Endpoints</strong></summary>
+
+### Core E-Learning & Health
+| Method | Endpoint | Auth | Description |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/health` | Public | Database connectivity & schema check |
+| `POST` | `/api/login` | Public | Authenticate user & return signed HMAC token |
+| `GET` | `/api/auth/me` | Bearer | Current authenticated user profile |
+| `GET` | `/api/dashboard` | Bearer | Live student, course & enrollment statistics |
+| `GET/POST/DELETE` | `/api/students` | Admin | Manage student records |
+| `GET/POST/PUT/DELETE` | `/api/courses` | Auth / Admin | Browse or manage courses |
+| `GET/POST/DELETE` | `/api/enrollments` | Auth | Enroll or manage course enrollments |
+
+### Xen Telemetry & Dynamic Resource Allocation
+| Method | Endpoint | Auth | Description |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/xen/status` | Auth | XCP-ng cluster metadata & thresholds |
+| `GET` | `/api/xen/metrics` | Auth | Consolidated real-time Host, App VM & DB VM telemetry |
+| `GET` | `/api/xen/metrics/history` | Auth | Time-series historical telemetry for trend charts |
+| `GET` | `/api/xen/allocation/status` | Auth | Controller mode (`auto` / `manual`), cooldowns & interlocks |
+| `POST` | `/api/xen/allocation/mode` | Admin | Switch between `auto` and `manual` modes |
+| `GET` | `/api/xen/allocation/recommendations` | Auth | Live CPU & RAM scaling decision matrix |
+| `POST` | `/api/xen/allocation/apply-recommendation` | Admin | 1-click execution of pending Advisory recommendation |
+| `POST` | `/api/xen/allocation/cpu` | Admin | Manual live vCPU hotplug via XenAPI |
+| `POST` | `/api/xen/allocation/ram` | Admin | Manual dynamic RAM ballooning via XenAPI |
+| `POST` | `/api/xen/allocation/transition-baseline` | Admin | Safe transition to 1 vCPU / 1024 MB baseline |
+| `POST` | `/api/xen/vm/configure-startup-vcpus` | Admin | Set startup vCPUs (returns `MAINTENANCE_REQUIRED` if running) |
+| `POST` | `/api/xen/allocation/emergency-stop` | Admin | Master emergency stop / audit reset |
+
+### Student Load Simulator
+| Method | Endpoint | Auth | Description |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/xen/student-load/preflight` | Admin | Validate synthetic auth, Bearer token & `/api/courses` |
+| `POST` | `/api/xen/student-load/start` | Admin | Launch `1–200` concurrent student traffic workers |
+| `POST` | `/api/xen/student-load/stop` | Admin | Gracefully stop active load test |
+| `GET` | `/api/xen/student-load/status` | Auth | Live RPS, MariaDB QPS, latency & failure breakdown |
+| `POST` | `/api/xen/student-load/emergency-stop` | Admin | Halt all load generators & scaling immediately |
+
+</details>
+
+---
+
+## 🧪 Automated Test Suite
+
+Run the complete test suite covering Phase 1 REST APIs, Phase 2 Xen monitoring, Phase 3 dynamic CPU/RAM allocation, and student-load orchestration:
+
+```bash
+python -m unittest discover tests
+```
+
+| Test Module | Coverage | Verified Result |
+| :--- | :--- | :--- |
+| [`tests/test_api.py`](tests/test_api.py) | Auth, Student/Course CRUD, Enrollments, Health | Passing |
+| [`tests/test_xen_monitoring.py`](tests/test_xen_monitoring.py) | XAPI auth, VM discovery, metrics normalization | Passing |
+| [`tests/test_dynamic_allocation.py`](tests/test_dynamic_allocation.py) | Hysteresis rules, cooldowns, live CPU/RAM actuation & readback | Passing |
+| [`tests/test_student_load_orchestration.py`](tests/test_student_load_orchestration.py) | Student simulator, DB guest telemetry, startup vCPUs, advisory execution | Passing |
+
+---
+
+## 📄 Academic Project Documentation
+
+- **Complete Minor Project Report (BIS586):** [`docs/PROJECT_REPORT.md`](docs/PROJECT_REPORT.md)
+- **Xen Monitoring & Elasticity Deep-Dive:** [`xen_monitor/README.md`](xen_monitor/README.md)
+
+### 👥 Project Team — NIE Mysuru (Dept. of ISE, 2026–27)
+| Student Name | USN | Guide |
+| :--- | :--- | :--- |
+| **Ved Pranav Das** | `4NI24IS231` | **Dr. Girish**, Professor, Dept. of ISE |
+| **Vishnu Kumar** | `4NI24IS233` | |
+| **Mohit S** | `4NI24IS108` | |
+| **Arun Kumar S B** | `4NI24IS023` | |
